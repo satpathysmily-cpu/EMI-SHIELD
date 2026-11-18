@@ -1,5 +1,6 @@
 import os
 import jwt
+from dotenv import load_dotenv
 
 from datetime import datetime, timezone, timedelta
 from pwdlib import PasswordHash
@@ -32,14 +33,33 @@ from pydantic import BaseModel, Field
 # ==========================================
 # 1. DATABASE CONFIGURATION
 # ==========================================
-
-DATABASE_URL = "sqlite:///C:/Users/SW/Desktop/EMI_SHIELD/emi_shield.db"
-
-engine = create_engine(
-    DATABASE_URL,
-    connect_args={"check_same_thread": False}
+load_dotenv(
+    os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        ".env.local"
+    )
 )
-
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "sqlite:///../emi_shield.db"
+)
+print("DATABASE CONFIG:", DATABASE_URL.split("://")[0])
+if DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = DATABASE_URL.replace(
+        "postgresql://",
+        "postgresql+psycopg2://",
+        1
+    )
+if DATABASE_URL.startswith("sqlite"):
+    engine = create_engine(
+        DATABASE_URL,
+        connect_args={"check_same_thread": False}
+    )
+else:
+    engine = create_engine(
+        DATABASE_URL,
+        pool_pre_ping=True
+    )
 SessionLocal = sessionmaker(
     autocommit=False,
     autoflush=False,
@@ -287,6 +307,9 @@ class UserRegister(BaseModel):
 class UserLogin(BaseModel):
     username: str
     password: str
+class ChangePassword(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8, max_length=128)
 class LoanCreate(BaseModel):
 
     lender_name: str = Field(min_length=1, max_length=150)
@@ -414,6 +437,31 @@ def login_user(
         "token_type": "bearer",
         "username": existing_user.username,
         "role": existing_user.role
+    }
+@app.post("/change-password")
+def change_password(
+    data: ChangePassword,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+
+    if not verify_password(
+        data.current_password,
+        current_user.hashed_password
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Current password is incorrect"
+        )
+
+    current_user.hashed_password = hash_password(
+        data.new_password
+    )
+
+    db.commit()
+
+    return {
+        "message": "Password changed successfully"
     }
 # =====================================
 # SECURE ADMIN CREATION
