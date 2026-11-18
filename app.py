@@ -15,9 +15,13 @@ import requests
 # EMI SHIELD - FASTAPI CONNECTION
 # =====================================
 
-API_BASE_URL = "http://127.0.0.1:8000"
+API_BASE_URL = "https://emi-shield-backend.onrender.com"
 
-
+def get_auth_headers():
+    token = st.session_state.get("access_token", "")
+    return {
+        "Authorization": f"Bearer {token}"
+    }
 pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 
 def extract_text_from_image(image):
@@ -717,6 +721,69 @@ if st.sidebar.button("🚪 Logout", use_container_width=True):
     st.session_state.access_token = ""
 
     st.rerun()
+with st.sidebar.expander("🔐 Change Password"):
+
+    with st.form("change_password_form"):
+
+        current_password = st.text_input(
+            "Current Password",
+            type="password"
+        )
+
+        new_password = st.text_input(
+            "New Password",
+            type="password"
+        )
+
+        confirm_password = st.text_input(
+            "Confirm New Password",
+            type="password"
+        )
+
+        change_submitted = st.form_submit_button(
+            "Update Password"
+        )
+
+    if change_submitted:
+
+        if len(new_password) < 8 or len(new_password) > 128:
+            st.sidebar.error(
+                "Password must contain 8-128 characters."
+            )
+
+        elif new_password != confirm_password:
+            st.sidebar.error(
+                "New passwords do not match."
+            )
+
+        else:
+            try:
+                response = requests.post(
+                    f"{API_BASE_URL}/change-password",
+                    json={
+                        "current_password": current_password,
+                        "new_password": new_password
+                    },
+                    headers=get_auth_headers(),
+                    timeout=10
+                )
+
+                if response.status_code == 200:
+                    st.sidebar.success(
+                        "Password changed successfully!"
+                    )
+                else:
+                    st.sidebar.error(
+                        response.json().get(
+                            "detail",
+                            "Password change failed."
+                        )
+                    )
+
+            except requests.exceptions.RequestException:
+                st.sidebar.error(
+                    "Could not connect to backend."
+                )
 
 st.sidebar.divider()
 
@@ -807,9 +874,10 @@ history_data = []
 
 try:
     loans_response = requests.get(
-        f"{API_BASE_URL}/loans",
-        timeout=10
-    )
+    f"{API_BASE_URL}/loans",
+    headers=get_auth_headers(),
+    timeout=10
+)
     loans_response.raise_for_status()
     loans_data = loans_response.json()
 
@@ -821,9 +889,10 @@ except (requests.exceptions.RequestException, ValueError):
 
 try:
     history_response = requests.get(
-        f"{API_BASE_URL}/history",
-        timeout=10
-    )
+    f"{API_BASE_URL}/history",
+    headers=get_auth_headers(),
+    timeout=10
+)
     history_response.raise_for_status()
     history_data = history_response.json()
 
@@ -1499,17 +1568,19 @@ if st.button("💾 Save Both Loan Offers", key="save_loan_offers"):
 
     try:
         response1 = requests.post(
-            f"{API_BASE_URL}/loans",
-            json=loan1_data,
-            timeout=10
-        )
+    f"{API_BASE_URL}/loans",
+    json=loan1_data,
+    headers=get_auth_headers(),
+    timeout=10
+)
         response1.raise_for_status()
 
         response2 = requests.post(
-            f"{API_BASE_URL}/loans",
-            json=loan2_data,
-            timeout=10
-        )
+    f"{API_BASE_URL}/loans",
+    json=loan2_data,
+    headers=get_auth_headers(),
+    timeout=10
+)
         response2.raise_for_status()
 
         result1 = response1.json()
@@ -1888,9 +1959,10 @@ if st.button("🔄 Load Comparison History", key="load_comparison_history"):
 
     try:
         history_response = requests.get(
-            f"{API_BASE_URL}/history",
-            timeout=10
-        )
+    f"{API_BASE_URL}/history",
+    headers=get_auth_headers(),
+    timeout=10
+)
 
         history_response.raise_for_status()
         history_data = history_response.json()
@@ -1924,12 +1996,13 @@ if st.button("🔄 Load Comparison History", key="load_comparison_history"):
     if loan1_id and loan2_id:
         try:
             comparison_response = requests.post(
-                f"{API_BASE_URL}/compare",
-                json={
-                    "loan1_id": loan1_id,
-                    "loan2_id": loan2_id
-                },
-                timeout=10
+    f"{API_BASE_URL}/compare",
+    json={
+        "loan1_id": loan1_id,
+        "loan2_id": loan2_id
+    },
+    headers=get_auth_headers(),
+    timeout=10
             )
 
             comparison_response.raise_for_status()
