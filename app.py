@@ -391,14 +391,54 @@ def detect_additional_charges(text):
     return results, total_charges
 
 
+# ==========================================
+# EMI SHIELD - CLOUD AI CONNECTION (GROQ)
+# ==========================================
+
+def cloud_ai(prompt):
+    """Send a prompt to Groq Cloud AI."""
+
+    api_key = st.secrets.get("GROQ_API_KEY")
+
+    if not api_key:
+        return "AI Error: GROQ_API_KEY is missing from Streamlit Secrets."
+
+    try:
+        response = requests.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+    "model": "llama-3.3-70b-versatile",
+    "messages": [
+        {"role": "user", "content": prompt}
+    ],
+    "temperature": 0.2,
+},
+            timeout=60,
+        )
+
+        response.raise_for_status()
+        data = response.json()
+
+        return data["choices"][0]["message"]["content"]
+
+    except Exception as e:
+        return f"AI analysis failed: {e}"
+
+
 def analyze_loan_offer(extracted_text):
 
+    if not extracted_text or not extracted_text.strip():
+        return "No loan document text was extracted."
+
     prompt = f"""
-    You are an expert loan offer analyzer.
+You are an expert loan offer analyzer.
 
-    Analyze the following loan document.
+Analyze the following loan document.
 
-    
 Identify:
 1. Loan amount
 2. Interest rate
@@ -413,7 +453,7 @@ For the Loan Risk Assessment:
 - Classify the loan risk as Low, Moderate, or High.
 - Explain the reasons for the risk classification.
 - Identify expensive fees and penalties.
-- Highlight any unfavorable loan conditions.
+- Highlight unfavorable loan conditions.
 - Mention missing or unclear information.
 - Suggest questions the borrower should ask the lender.
 
@@ -422,24 +462,16 @@ Do not invent charges or loan conditions.
 Clearly distinguish document facts from your assessment.
 Explain everything in simple language.
 
-    Loan Document:
-    {extracted_text}
-    """
+Loan Document:
+{extracted_text}
+"""
 
-    response = ollama.chat(
-        model="llama3.2:1b",
-        messages=[
-            {
-                "role": "user",
-                "content": prompt
-            }
-        ]
-    )
+    return cloud_ai(prompt)
 
-    return response["message"]["content"]
 
-    return pytesseract.image_to_string(image)
-# ===== AI LOAN RECOMMENDATION =====
+# ==========================================
+# EMI SHIELD - AI LOAN RECOMMENDATION
+# ==========================================
 
 def ai_loan_recommendation(loan1_analysis, loan2_analysis):
 
@@ -491,22 +523,7 @@ FINAL VERDICT:
 Give a short explanation.
 """
 
-    try:
-        response = ollama.chat(
-            model="llama3.2:1b",
-            messages=[
-                {
-                    "role": "user",
-                    "content": prompt
-                }
-            ]
-        )
-
-        return response["message"]["content"]
-
-    except Exception as e:
-        return f"AI recommendation could not be generated: {e}"
-
+    return cloud_ai(prompt)
     
 
 st.title("🛡️ EMI SHIELD")
