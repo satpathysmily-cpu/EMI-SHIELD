@@ -58,65 +58,133 @@ if "auth_page" not in st.session_state:
 # LOGIN AND REGISTRATION
 # =====================================
 
+# ==========================================
+# EMI SHIELD - CLEAN LOGIN & REGISTER SYSTEM
+# ==========================================
+
 if not st.session_state.logged_in:
 
+    st.markdown("""
+    <style>
+    .stApp {
+        background: linear-gradient(135deg, #081426, #102A4C);
+    }
+    div[data-testid="stTabs"] button {
+        font-weight: 700;
+        font-size: 16px;
+    }
+    div[data-testid="stTextInput"] input {
+        border-radius: 10px;
+        min-height: 45px;
+    }
+    div[data-testid="stButton"] button {
+        border-radius: 10px;
+        min-height: 48px;
+        font-weight: 700;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
     st.title("🛡️ EMI SHIELD")
-    st.subheader("Smart Loan Analysis Platform")
+    st.caption("SMART LOAN ANALYSIS PLATFORM")
+
+    st.write("")
 
     login_tab, register_tab = st.tabs(["🔐 Login", "📝 Register"])
 
+    # ==========================================
+    # LOGIN TAB
+    # ==========================================
+
     with login_tab:
-        st.subheader("Welcome Back")
 
-        login_username = st.text_input(
-            "Username",
-            key="login_username"
-        )
+        left_col, right_col = st.columns([1, 1])
 
-        login_password = st.text_input(
-            "Password",
-            type="password",
-            key="login_password"
-        )
+        with left_col:
 
-        if st.button("Login", use_container_width=True):
+            st.markdown("## Welcome Back")
+            st.write("Sign in to access your EMI SHIELD account.")
 
-            try:
-                response = requests.post(
-    f"{API_BASE_URL}/login",
-    json={
-        "username": login_username,
-        "password": login_password
-    },
-    timeout=10
-)
+            st.info(
+                "Compare loan offers, understand hidden charges, "
+                "and make smarter borrowing decisions."
+            )
 
-                if response.status_code == 200:
-                    data = response.json()
+            st.write("🛡️ Your financial decisions deserve clarity.")
 
-                    st.session_state.logged_in = True
-                    st.session_state.username = data["username"]
-                    st.session_state.user_role = data["role"]
-                    st.session_state.access_token = data["access_token"]
+        with right_col:
 
-                    st.success("Login successful!")
-                    st.rerun()
+            st.subheader("Login to your account")
+
+            login_username = st.text_input(
+                "Username",
+                key="login_username"
+            )
+
+            login_password = st.text_input(
+                "Password",
+                type="password",
+                key="login_password"
+            )
+
+            if st.button("Login", use_container_width=True):
+
+                if not login_username or not login_password:
+
+                    st.warning("Please enter username and password.")
+
                 else:
+
                     try:
-                        error_data = response.json()
-                        st.error(
-                            f"Login failed: {error_data.get('detail' , response.text)}"
+
+                        response = requests.post(
+                            f"{API_BASE_URL}/login",
+                            json={
+                                "username": login_username,
+                                "password": login_password
+                            },
+                            timeout=15
                         )
-                    except ValueError:
-                        st.error (f"Login failed: {response.text}")
 
+                        if response.status_code == 200:
 
+                            data = response.json()
 
+                            st.session_state.logged_in = True
+                            st.session_state.username = data["username"]
+                            st.session_state.user_role = data["role"]
+                            st.session_state.access_token = data["access_token"]
 
-            except requests.exceptions.RequestException:
-                st.error("Could not connect to the backend.")
+                            st.success("Login successful!")
+                            st.rerun()
+
+                        else:
+
+                            try:
+                                error_data = response.json()
+                                st.error(
+                                    error_data.get(
+                                        "detail",
+                                        "Login failed."
+                                    )
+                                )
+
+                            except ValueError:
+                                st.error("Login failed. Please try again.")
+
+                    except requests.exceptions.RequestException as e:
+
+                        st.error(
+                            "Could not connect to the backend. "
+                            "Please check whether the backend is running."
+                        )
+
+    # ==========================================
+    # REGISTER TAB
+    # ==========================================
 
     with register_tab:
+
         st.subheader("Create Your Account")
 
         reg_username = st.text_input(
@@ -144,13 +212,17 @@ if not st.session_state.logged_in:
         if st.button("Register", use_container_width=True):
 
             if not reg_username or not reg_email or not reg_password:
+
                 st.warning("Please fill in all fields.")
 
             elif reg_password != confirm_password:
+
                 st.error("Passwords do not match.")
 
             else:
+
                 try:
+
                     response = requests.post(
                         f"{API_BASE_URL}/register",
                         json={
@@ -158,24 +230,34 @@ if not st.session_state.logged_in:
                             "email": reg_email,
                             "password": reg_password
                         },
-                        timeout=10
+                        timeout=15
                     )
 
                     if response.status_code in (200, 201):
+
                         st.success(
                             "Registration successful! Please log in."
                         )
+
                     else:
-                        st.error(
-                            response.json().get(
-                                "detail",
-                                "Registration failed."
+
+                        try:
+                            error_data = response.json()
+                            st.error(
+                                error_data.get(
+                                    "detail",
+                                    "Registration failed."
+                                )
                             )
-                        )
+
+                        except ValueError:
+                            st.error("Registration failed.")
 
                 except requests.exceptions.RequestException:
+
                     st.error("Could not connect to the backend.")
 
+    # Prevent dashboard from opening before login
     st.stop()
 
 # =====================================
