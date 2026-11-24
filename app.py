@@ -242,93 +242,154 @@ def extract_text_from_upload(uploaded_file):
         return extracted_text
         # Extract important financial details
 
+
 def extract_loan_details(text):
+    # Normalize text before searching
+    text = text.replace("\u20b9", "Rs.")
+    text = text.replace("\xa0", " ")
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\s+", " ", text)
 
+
+def extract_loan_details(text):
+    # Normalize text before searching
+    text = text.replace("\u20b9", "Rs.")
+    text = text.replace("\xa0", " ")
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\s+", " ", text)
+
+
+     
     patterns = {
-        "Loan Amount": [
-            r"(?:loan amount|principal amount|sanctioned amount|amount financed)\s*[:\-]?\s*(?:rs\.?|inr|₹)?\s*([\d,]+(?:\.\d+)?)"
-        ],
+    "Loan Amount": [
+    r"(?:loan amount requested|loan amount|principal loan amount|principal amount|sanctioned amount|amount financed)\s*[:\-]?\s*(?:₹|I|Rs\.?|INR)?\s*([\d,]+(?:\.\d+)?)"
+    ],
+    "Interest Rate": [
+        r"(?:annual interest rate|interest rate|rate of interest|roi)\s*[:\-]?\s*([\d.]+)\s*(?:%|percent|p\.a\.)"
+    ],
 
-        "Interest Rate": [
-            r"(?:interest rate|rate of interest|ROI)\s*[:\-]?\s*([\d.]+)\s*%"
-        ],
+    "Monthly EMI": [
+        r"(?:indicative monthly emi|monthly emi|emi amount|emi)\s*[:\-]?\s*(?:₹|I|Rs\.?|INR)?\s*([\d,]+(?:\.\d+)?)"
+    ],
 
-        "Monthly EMI": [
-            r"(?:monthly EMI|EMI amount|EMI)\s*[:\-]?\s*(?:rs\.?|₹)?\s*([\d,]+(?:\.\d+)?)"
-        ],
+    "Processing Fee": [
+        r"(?:processing fee amount|processing fee|processing charges)\s*[:\-]?\s*(?:₹|I|Rs\.?|INR)?\s*([\d,]+(?:\.\d+)?)"
+    ],
 
-        "Processing Fee": [
-            r"(?:processing fee|processing charges)\s*[:\-]?\s*(?:rs\.?|₹)?\s*([\d,]+(?:\.\d+)?)"
-        ],
-
-        "Other Charges": [
-            r"(?:other charges|additional charges|documentation charges)\s*[:\-]?\s*(?:rs\.?|₹)?\s*([\d,]+(?:\.\d+)?)"
-        ]
-    }
+    "Other Charges": [
+        r"(?:other charges|additional charges|documentation fee amount|documentation fee|documentation charges)\s*[:\-]?\s*(?:₹|I|Rs\.?|INR)?\s*([\d,]+(?:\.\d+)?)"
+    ]
+}
 
     results = {}
 
     for field, regex_list in patterns.items():
-
         results[field] = "Not found"
 
         for pattern in regex_list:
-
-            match = re.search(
-                pattern,
-                text,
-                re.IGNORECASE
-            )
+            match = re.search(pattern, text, re.IGNORECASE)
 
             if match:
-                results[field] = float(
-                    match.group(1).replace(",", "")
-                )
-                break
+                try:
+                    results[field] = float(
+                        match.group(1).replace(",", "")
+                    )
+                    break
+                except ValueError:
+                    pass
 
     return results
 
+    for field, regex_list in patterns.items():
+        results[field] = "Not found"
+
+        for pattern in regex_list:
+            match = re.search(pattern, text, re.IGNORECASE)
+
+            if match:
+                try:
+                    results[field] = float(
+                        match.group(1).replace(",", "")
+                    )
+                    break
+                except ValueError:
+                    pass
+
+    return results
+
+
 def detect_additional_charges(text):
 
-    charge_patterns = {
-        "Processing Fee": r"processing fee|processing charges",
-        "GST": r"\bGST\b|goods and services tax",
-        "Insurance": r"insurance|insurance premium",
-        "Documentation Fee": r"documentation fee|document charges",
-        "Late Payment Penalty": r"late payment|penalty|overdue charges",
-        "Foreclosure Charges": r"foreclosure charges|prepayment charges",
-        "Other Charges": r"other charges|additional charges"
-    }
+    text = text.replace("\u20b9", "Rs.")
+    text = text.replace("\xa0", " ")
 
     results = []
     total_charges = 0.0
 
+    charge_patterns = {
+        "Processing Fee": r"processing fee amount|processing fee|processing charges",
+        "GST": r"gst on processing fee|gst on documentation fee|gst amount|goods and services tax",
+        "Insurance": r"insurance premium|insurance charges|insurance",
+        "Documentation Fee": r"documentation fee amount|documentation fee|documentation charges|document charges",
+        "Late Payment Penalty": r"late payment penalty|late payment charges|overdue charges",
+        "Foreclosure Charges": r"foreclosure charges|prepayment charges",
+        "Other Charges": r"other charges"
+    }
+
+    # Extract currency values from each line
+    amount_pattern = r"(?:rs\.?|inr)?\s*([\d,]+(?:\.\d{1,2})?)"
+
     for line in text.splitlines():
+
+        clean_line = re.sub(r"\s+", " ", line).strip()
+
+        if not clean_line:
+            continue
+
+        # Don't count percentage rates as monetary charges
+        if "%" in clean_line or "percent" in clean_line.lower():
+            continue
 
         for charge_name, pattern in charge_patterns.items():
 
-            if re.search(pattern, line, re.IGNORECASE):
+            if re.search(pattern, clean_line, re.IGNORECASE):
+
+                # Don't count summary totals again
+                if re.search(
+                    r"total additional charges|total upfront fees|total charges",
+                    clean_line,
+                    re.IGNORECASE
+                ):
+                    continue
 
                 amount_match = re.search(
-                    r"(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d{1,2})?)",
-                    line,
+                    amount_pattern,
+                    clean_line,
                     re.IGNORECASE
                 )
 
                 if amount_match:
-                    amount = float(
-                        amount_match.group(1).replace(",", "")
-                    )
 
-                    results.append({
-                        "Charge": charge_name,
-                        "Amount": amount,
-                        "Source": line.strip()
-                    })
+                    try:
+                        amount = float(
+                            amount_match.group(1).replace(",", "")
+                        )
 
-                    total_charges += amount
+                        results.append({
+                            "Charge": charge_name,
+                            "Amount": amount,
+                            "Source": clean_line
+                        })
+
+                        total_charges += amount
+
+                    except ValueError:
+                        pass
+
+                break
 
     return results, total_charges
+
 
 def analyze_loan_offer(extracted_text):
 
@@ -1087,22 +1148,39 @@ def analyze(f, o, m, r):
     interest = max(res["monthly_emi"] * m - price, 0)
     return res, interest, f + o
 def real_rate(loan, fees, emi, n):
-    """Real yearly rate: you get (loan - fees) today but still pay every EMI."""
+    """Real yearly rate: net amount received today vs monthly EMI payments."""
+
     net = loan - fees
-    if net <= 0:
+
+    if net <= 0 or emi <= 0 or n <= 0:
         return None
+
     if emi * n <= net:
         return 0.0
-    low, high = 0.0, 1.0  # monthly rate range
-    for _ in range(100):  # bisection search
+
+    low, high = 0.0, 1.0
+
+    # Find a valid upper bound
+    while emi * (1 - (1 + high) ** -n) / high > net:
+        high *= 2
+
+        if high > 1000:
+            return None
+
+    # Bisection search
+    for _ in range(200):
         mid = (low + high) / 2
-        pv = emi * (1 - (1 + mid) ** -n) / mid if mid > 0 else emi * n
+
+        pv = emi * (1 - (1 + mid) ** -n) / mid
+
         if pv > net:
             low = mid
         else:
             high = mid
-    return mid * 12 * 100
 
+    monthly_rate = (low + high) / 2
+
+    return monthly_rate * 12 * 100
 
 def show_offer(label, res, interest):
     st.markdown(f"### {label}")
@@ -1142,20 +1220,55 @@ if st.button("Compare Offers", type="primary"):
             show_offer("Offer A", res_a, int_a)
         with c2:
             show_offer("Offer B", res_b, int_b)
-            st.subheader("Advertised vs Real Rate")
-        apr_a = real_rate(price, fees_a, res_a["monthly_emi"], offer_a[2])
-        apr_b = real_rate(price, fees_b, res_b["monthly_emi"], offer_b[2])
+        st.subheader("Advertised vs Real Rate")
+
+        apr_a = real_rate(
+            price, fees_a, res_a["monthly_emi"], offer_a[2]
+        )
+
+        apr_b = real_rate(
+            price, fees_b, res_b["monthly_emi"], offer_b[2]
+        )
 
         r1, r2 = st.columns(2)
-        with r1:
-            st.metric("Offer A real rate", f"{apr_a:.2f}% / yr",
-                      delta=f"advertised {offer_a[3]:.1f}%", delta_color="off")
-        with r2:
-            st.metric("Offer B real rate", f"{apr_b:.2f}% / yr",
-                      delta=f"advertised {offer_b[3]:.1f}%", delta_color="off")
 
-        if apr_a - offer_a[3] > 3:
-            st.error(f"🚨 Offer A advertises {offer_a[3]:.1f}% but really costs {apr_a:.1f}%. Hidden fees are the reason.")
+        with r1:
+         apr_a_display = f"{apr_a:.2f}% / yr" if apr_a is not None else "N/A"
+
+         advertised_a = (
+               f"Advertised {offer_a[3]:.1f}%"
+                if offer_a[3] is not None
+                else "Advertised rate unavailable"
+             )
+
+         st.metric(
+        "Offer A real rate",
+        apr_a_display,
+        delta=advertised_a
+          )
+
+        with r2:
+         apr_b_display = f"{apr_b:.2f}% / yr" if apr_b is not None else "N/A"
+
+         advertised_b = (
+        f"Advertised {offer_b[3]:.1f}%"
+        if offer_b[3] is not None
+        else "Advertised rate unavailable"
+          )
+
+         st.metric(
+        "Offer B real rate",
+        apr_b_display,
+        delta=advertised_b
+    )
+        if apr_a is None or offer_a[3] is None:
+            st.warning("APR comparison unavailable because a valid APR could not be calculated.")
+        else:
+           
+    
+            if apr_a - offer_a[3] > 3:
+        # Keep your existing code here:
+             st.error(f"🚨 Offer A advertises {offer_a[3]:.1f}% but really costs {apr_a:.1f}%. Hidden fees are the reason.")
 
         st.subheader("Where Your Money Goes")
         fig, ax = plt.subplots()
