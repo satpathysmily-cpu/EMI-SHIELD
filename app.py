@@ -420,7 +420,8 @@ def cloud_ai(prompt):
             timeout=60,
         )
 
-        response.raise_for_status()
+        if response.status_code != 200:
+          return f"Groq API Error ({response.status_code}): {response.text}"
         data = response.json()
 
         return data["choices"][0]["message"]["content"]
